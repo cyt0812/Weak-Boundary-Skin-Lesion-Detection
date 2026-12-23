@@ -268,8 +268,38 @@ def metrics():
             },
         ],
         "segmentation": {
-            "status": "pending",
-            "note": "MALUNet segmentation metrics are owned by teammate Xintong Wu.",
+            "model": "MALUNet",
+            "isic2018_test": {
+                "dice": 0.8806,
+                "iou": 0.7866,
+                "pixel_accuracy": 0.9397,
+                "sensitivity": 0.9131,
+                "specificity": 0.9483,
+            },
+            "isic2017_val": {
+                "dice": 0.8424,
+                "iou": 0.7276,
+                "pixel_accuracy": 0.9459,
+            },
+        },
+        "fusion": {
+            "dataset": "ISIC 2017 test (600 images)",
+            "model": "MB-DCNN (Xception)",
+            "rgb_only": {
+                "test_accuracy": 0.7967,
+                "test_macro_f1": 0.7241,
+                "mel_recall": "60/117",
+            },
+            "rgb_plus_mask": {
+                "test_accuracy": 0.8017,
+                "test_macro_f1": 0.7153,
+                "mel_recall": "49/117",
+            },
+            "conclusion": (
+                "Mask-guided fusion did not improve Macro-F1 (72.41% -> 71.53%) "
+                "and reduced melanoma recall. Simple channel concatenation does not "
+                "effectively leverage weak boundary information."
+            ),
         },
     }
 

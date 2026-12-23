@@ -1223,20 +1223,81 @@ function Evaluation() {
             </section>
           ))}
 
-          <section className="panel evaluation-panel">
-            <div className="panel-heading">
-              <div>
-                <span className="panel-kicker">SEGMENTATION EXPERIMENT</span>
-                <h2>MALUNet Segmentation</h2>
+          {metrics.segmentation && (
+            <section className="panel evaluation-panel">
+              <div className="panel-heading">
+                <div>
+                  <span className="panel-kicker">SEGMENTATION EXPERIMENT</span>
+                  <h2>{metrics.segmentation.model} Segmentation</h2>
+                </div>
+                <span className="pending-pill connected">ISIC 2018 Test</span>
               </div>
-              <span className="pending-pill">Pending</span>
-            </div>
-            <div className="empty-table">
-              <span className="empty-result-icon">▥</span>
-              <strong>Segmentation Metrics Not Available</strong>
-              <p>{metrics.segmentation?.note || 'Awaiting segmentation experiment results.'}</p>
-            </div>
-          </section>
+
+              <div className="classification-highlight" style={{ marginBottom: 16 }}>
+                <div>
+                  <span className="metric-label">Dice (F1)</span>
+                  <strong className="classification-percentage">
+                    {(metrics.segmentation.isic2018_test.dice * 100).toFixed(2)}%
+                  </strong>
+                </div>
+                <div>
+                  <span className="metric-label">IoU</span>
+                  <strong className="classification-percentage">
+                    {(metrics.segmentation.isic2018_test.iou * 100).toFixed(2)}%
+                  </strong>
+                </div>
+                <div>
+                  <span className="metric-label">Pixel Accuracy</span>
+                  <strong className="classification-percentage">
+                    {(metrics.segmentation.isic2018_test.pixel_accuracy * 100).toFixed(2)}%
+                  </strong>
+                </div>
+              </div>
+
+              <p className="evaluation-note">
+                Sensitivity {((metrics.segmentation.isic2018_test.sensitivity * 100).toFixed(2))}% ·
+                Specificity {((metrics.segmentation.isic2018_test.specificity * 100).toFixed(2))}% ·
+                ISIC 2017 Val Dice {((metrics.segmentation.isic2017_val.dice * 100).toFixed(2))}%
+              </p>
+            </section>
+          )}
+
+          {metrics.fusion && (
+            <section className="panel evaluation-panel">
+              <div className="panel-heading">
+                <div>
+                  <span className="panel-kicker">FUSION EXPERIMENT (Step 3)</span>
+                  <h2>Segment-Guided Classification</h2>
+                </div>
+                <span className="pending-pill connected">ISIC 2017 Test</span>
+              </div>
+
+              <div className="score-list" style={{ marginBottom: 16 }}>
+                <div className="score-row">
+                  <span className="score-code">RGB-only</span>
+                  <div className="score-track" role="progressbar" aria-label="RGB-only F1">
+                    <div className="score-fill" style={{ width: `${metrics.fusion.rgb_only.test_macro_f1 * 100}%` }} />
+                  </div>
+                  <span className="score-value">
+                    F1 {metrics.fusion.rgb_only.test_macro_f1.toFixed(4)} · Acc {(metrics.fusion.rgb_only.test_accuracy * 100).toFixed(2)}%
+                  </span>
+                </div>
+                <div className="score-row">
+                  <span className="score-code">RGB+Mask</span>
+                  <div className="score-track" role="progressbar" aria-label="RGB+Mask F1">
+                    <div className="score-fill score-fill-best" style={{ width: `${metrics.fusion.rgb_plus_mask.test_macro_f1 * 100}%` }} />
+                  </div>
+                  <span className="score-value">
+                    F1 {metrics.fusion.rgb_plus_mask.test_macro_f1.toFixed(4)} · Acc {(metrics.fusion.rgb_plus_mask.test_accuracy * 100).toFixed(2)}%
+                  </span>
+                </div>
+              </div>
+
+              <p className="evaluation-note" style={{ borderLeft: '3px solid #e74c3c', paddingLeft: 12 }}>
+                <strong>Finding:</strong> {metrics.fusion.conclusion}
+              </p>
+            </section>
+          )}
         </>
       )}
     </>
