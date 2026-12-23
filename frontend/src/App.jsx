@@ -835,25 +835,25 @@ function Analysis({
 
         <span className="workflow-line" />
 
-        <div className={`workflow-step ${analysisResult ? 'active' : ''}`}>
-          <span>02</span>
-          <div>
-            <strong>{modelChoice === 'isic2017' ? '3-Class' : '7-Class'} Inference</strong>
-            <small>{analysisResult ? 'Complete' : 'Can run independently'}</small>
-          </div>
-        </div>
-
-        <span className="workflow-line" />
-
         <div
           className={`workflow-step ${
             segmentationResult ? 'active' : ''
           }`}
         >
-          <span>03</span>
+          <span>02</span>
           <div>
             <strong>MALUNet Lesion Segmentation</strong>
             <small>{segmentationResult ? 'Complete' : 'Can run independently'}</small>
+          </div>
+        </div>
+
+        <span className="workflow-line" />
+
+        <div className={`workflow-step ${analysisResult ? 'active' : ''}`}>
+          <span>03</span>
+          <div>
+            <strong>{modelChoice === 'isic2017' ? '3-Class' : '7-Class'} Classification</strong>
+            <small>{analysisResult ? 'Complete' : 'Can run independently'}</small>
           </div>
         </div>
       </section>
@@ -1159,11 +1159,50 @@ function Evaluation() {
             </div>
           </div>
 
+          {metrics.segmentation && (
+            <section className="panel evaluation-panel">
+              <div className="panel-heading">
+                <div>
+                  <span className="panel-kicker">STEP 1: SEGMENTATION</span>
+                  <h2>{metrics.segmentation.model} Lesion Segmentation</h2>
+                </div>
+                <span className="pending-pill connected">ISIC 2018 Test</span>
+              </div>
+
+              <div className="classification-highlight" style={{ marginBottom: 16 }}>
+                <div>
+                  <span className="metric-label">Dice (F1)</span>
+                  <strong className="classification-percentage">
+                    {(metrics.segmentation.isic2018_test.dice * 100).toFixed(2)}%
+                  </strong>
+                </div>
+                <div>
+                  <span className="metric-label">IoU</span>
+                  <strong className="classification-percentage">
+                    {(metrics.segmentation.isic2018_test.iou * 100).toFixed(2)}%
+                  </strong>
+                </div>
+                <div>
+                  <span className="metric-label">Pixel Accuracy</span>
+                  <strong className="classification-percentage">
+                    {(metrics.segmentation.isic2018_test.pixel_accuracy * 100).toFixed(2)}%
+                  </strong>
+                </div>
+              </div>
+
+              <p className="evaluation-note">
+                Sensitivity {((metrics.segmentation.isic2018_test.sensitivity * 100).toFixed(2))}% ·
+                Specificity {((metrics.segmentation.isic2018_test.specificity * 100).toFixed(2))}% ·
+                ISIC 2017 Val Dice {((metrics.segmentation.isic2017_val.dice * 100).toFixed(2))}%
+              </p>
+            </section>
+          )}
+
           {metrics.classification?.map((exp) => (
             <section className="panel evaluation-panel" key={exp.dataset}>
               <div className="panel-heading">
                 <div>
-                  <span className="panel-kicker">CLASSIFICATION EXPERIMENT</span>
+                  <span className="panel-kicker">STEP 2: CLASSIFICATION</span>
                   <h2>{exp.dataset}</h2>
                 </div>
                 <span className="pending-pill connected">
@@ -1223,50 +1262,11 @@ function Evaluation() {
             </section>
           ))}
 
-          {metrics.segmentation && (
-            <section className="panel evaluation-panel">
-              <div className="panel-heading">
-                <div>
-                  <span className="panel-kicker">SEGMENTATION EXPERIMENT</span>
-                  <h2>{metrics.segmentation.model} Segmentation</h2>
-                </div>
-                <span className="pending-pill connected">ISIC 2018 Test</span>
-              </div>
-
-              <div className="classification-highlight" style={{ marginBottom: 16 }}>
-                <div>
-                  <span className="metric-label">Dice (F1)</span>
-                  <strong className="classification-percentage">
-                    {(metrics.segmentation.isic2018_test.dice * 100).toFixed(2)}%
-                  </strong>
-                </div>
-                <div>
-                  <span className="metric-label">IoU</span>
-                  <strong className="classification-percentage">
-                    {(metrics.segmentation.isic2018_test.iou * 100).toFixed(2)}%
-                  </strong>
-                </div>
-                <div>
-                  <span className="metric-label">Pixel Accuracy</span>
-                  <strong className="classification-percentage">
-                    {(metrics.segmentation.isic2018_test.pixel_accuracy * 100).toFixed(2)}%
-                  </strong>
-                </div>
-              </div>
-
-              <p className="evaluation-note">
-                Sensitivity {((metrics.segmentation.isic2018_test.sensitivity * 100).toFixed(2))}% ·
-                Specificity {((metrics.segmentation.isic2018_test.specificity * 100).toFixed(2))}% ·
-                ISIC 2017 Val Dice {((metrics.segmentation.isic2017_val.dice * 100).toFixed(2))}%
-              </p>
-            </section>
-          )}
-
           {metrics.fusion && (
             <section className="panel evaluation-panel">
               <div className="panel-heading">
                 <div>
-                  <span className="panel-kicker">FUSION EXPERIMENT (Step 3)</span>
+                  <span className="panel-kicker">STEP 3: SEGMENT-GUIDED FUSION</span>
                   <h2>Segment-Guided Classification</h2>
                 </div>
                 <span className="pending-pill connected">ISIC 2017 Test</span>
