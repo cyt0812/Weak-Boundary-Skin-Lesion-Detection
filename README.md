@@ -1,37 +1,37 @@
 # Weak Boundary Guided Skin Lesion Detection System
 
-A research project for skin lesion image analysis using deep learning. The current implementation provides an RGB skin lesion classification baseline on two datasets (ISIC 2018 seven-class and ISIC 2017 three-class), a FastAPI backend that can serve either model, and a React web interface with a model selector.
+A research project for skin lesion image analysis using deep learning. The system implements a three-stage pipeline: lesion segmentation (MALUNet), disease classification (Basic CNN on ISIC 2018 7-class and ISIC 2017 3-class), and segmentation-guided fusion classification (MB-DCNN with RGB + mask input).
 
-The long-term goal is to investigate weak-boundary-guided skin lesion segmentation and its potential integration with disease classification.
+The system includes a FastAPI backend serving all models and a React web interface for image upload, inference, and experiment evaluation.
 
-> **Current status:** The web application and both classification pipelines (ISIC 2018 and ISIC 2017) have been trained and evaluated locally. Weak-boundary-guided segmentation and segmentation-classification fusion are still under development.
+> **Current status:** All three pipeline stages have been trained and evaluated. The web application supports image upload, model selection, segmentation inference, and displays real experiment results on the Evaluation page.
 
 ## 1. Project Overview
 
 Skin lesion analysis can involve both lesion segmentation and disease classification. Segmentation identifies the lesion region, while classification predicts the lesion category from an image.
 
-This project is being developed in stages:
+This project implements a three-stage pipeline:
 
-- **Classification baseline:** Classifies an RGB skin lesion image into either seven ISIC 2018 categories (MEL/NV/BCC/AKIEC/BKL/DF/VASC) or three ISIC 2017 categories (MEL/NV/BKL).
-- **Backend API:** Uses FastAPI to load both trained classification checkpoints and return prediction results for the selected model.
-- **Web interface:** Uses React and Vite to upload an image, select the classification model, and display the predicted class and class scores.
-- **Future development:** Integrates lesion segmentation, investigates weak-boundary guidance, and evaluates possible segmentation-classification fusion strategies.
-
-The current classification model is an RGB-only CNN. It does not use segmentation masks or segmentation features during inference.
+- **Step 1 — Lesion Segmentation (MALUNet):** Segments the lesion region from a dermoscopic image using MALUNet (Multi-Attention Lightweight UNet). Trained on ISIC 2018 with Dice 88.06%.
+- **Step 2 — Classification Baseline (Basic CNN):** Classifies an RGB skin lesion image into either seven ISIC 2018 categories (MEL/NV/BCC/AKIEC/BKL/DF/VASC) or three ISIC 2017 categories (MEL/NV/BKL).
+- **Step 3 — Segmentation-Guided Fusion (MB-DCNN):** Feeds both RGB image and segmentation mask into an MB-DCNN (Xception-based) classifier on ISIC 2017. Experiment compared RGB-only vs RGB+Mask.
+- **Backend API:** FastAPI loads both classification models and the MALUNet segmentation model, serving predictions via REST endpoints.
+- **Web interface:** React + Vite for image upload, model selection, segmentation display, and experiment evaluation.
 
 ## 2. Current Features
 
-- Seven-class skin lesion image classification (ISIC 2018).
-- Three-class skin lesion image classification (ISIC 2017).
-- Dual-model backend: both models loaded at startup, selectable via `model_name` parameter.
-- Model selector dropdown in the web interface (7-class vs 3-class).
-- Data augmentation experiment (hflip/vflip/rotate/color jitter) with comparison to baseline.
-- CPU-compatible model inference.
-- Image upload through a React web interface.
-- FastAPI health-check, prediction, and metrics endpoints.
-- Display of the predicted class and scores for all active classes.
-- Training and evaluation scripts for both classification baselines.
-- Local storage of datasets, model checkpoints, and training outputs.
+- **Lesion segmentation (MALUNet):** Binary mask output with red overlay visualization.
+- **Seven-class skin lesion classification (ISIC 2018):** Basic CNN, test Macro-F1 0.4514, AUC 0.8888.
+- **Three-class skin lesion classification (ISIC 2017):** Basic CNN, test Macro-F1 0.4531, AUC 0.6597.
+- **Segmentation-guided fusion (MB-DCNN):** RGB-only vs RGB+Mask comparison on ISIC 2017.
+- **Dual-model backend:** Both classification models loaded at startup, selectable via `model_name`.
+- **Model selector dropdown:** 7-class vs 3-class in the web interface.
+- **Data augmentation experiment:** hflip/vflip/rotate/color jitter tested, no net improvement found.
+- **CPU-compatible model inference.**
+- **Image upload through a React web interface.**
+- **FastAPI health-check, prediction, segmentation, and metrics endpoints.**
+- **Evaluation page:** Displays real experiment results for all three pipeline stages.
+- **Training and evaluation scripts** for both classification baselines.
 
 ## 3. Classification Categories
 
@@ -82,18 +82,24 @@ Skin-Lesion-Detection/
 │   ├── package.json
 │   ├── package-lock.json
 │   └── src/
-├── src/
+├── src/                           # Classification scripts (your contribution)
 │   ├── classification_dataset.py
 │   ├── classification_model.py
 │   ├── train_classification_cpu.py
 │   ├── evaluate_classification_cpu.py
 │   ├── evaluate_classification_aug.py
-│   ├── generate_classification_labels.py
-│   ├── generate_classification_split.py
-│   ├── predict_classification.py
 │   ├── prepare_isic2017_labels.py
 │   ├── train_isic2017.py
-│   └── evaluate_isic2017.py
+│   ├── evaluate_isic2017.py
+│   └── compute_auc.py
+├── MALUNet/                        # Segmentation model (teammate: Xintong)
+│   ├── models/malunet.py
+│   ├── train.py
+│   └── engine.py
+├── MB-DCNN-ISIC2017-Reproduction/  # Fusion model (teammate: Jiayi/Xintong)
+│   ├── net/models.py
+│   ├── net/xception.py
+│   └── mbdcnn_pipeline.py
 ├── datasets/
 │   ├── ISIC2018/
 │   │   └── classification/
@@ -102,8 +108,6 @@ Skin-Lesion-Detection/
 │       └── splits/
 ├── outputs/
 │   └── classification/
-│       ├── classification_rgb_best_macro_f1.pth
-│       └── isic2017_best.pth
 ├── requirements.txt
 ├── .gitignore
 └── README.md
@@ -324,7 +328,19 @@ For fair evaluation, do not use test-set results to select model checkpoints or 
 
 ## 10.3 Experiment Results
 
-The following test-set results were obtained on CPU-trained Basic CNN baselines:
+### Step 1 — MALUNet Segmentation (ISIC 2018 Test)
+
+| Metric | Value |
+|---|---|
+| Dice (F1) | 88.06% |
+| IoU | 78.66% |
+| Pixel Accuracy | 93.97% |
+| Sensitivity | 91.31% |
+| Specificity | 94.83% |
+
+ISIC 2017 Validation: Dice 84.24%, IoU 72.76%.
+
+### Step 2 — Basic CNN Classification
 
 | Dataset | Classes | Test Accuracy | Test Macro-F1 | Test Macro-AUC | Val Macro-F1 | Best Epoch |
 |---|---|---|---|---|---|---|
@@ -332,6 +348,15 @@ The following test-set results were obtained on CPU-trained Basic CNN baselines:
 | ISIC 2017 | 3 | 53.33% | 0.4531 | 0.6597 | 0.6292 | 10 |
 
 Data augmentation was tested on ISIC 2018 (hflip/vflip/rotate/color jitter), but showed no net improvement (Macro-F1 0.4485 vs 0.4514 baseline, Accuracy 56.22% vs 61.88%). The non-augmented baseline was retained as the final model.
+
+### Step 3 — Segmentation-Guided Fusion (MB-DCNN, ISIC 2017 Test)
+
+| Model | Accuracy | Macro-F1 | MEL Recall |
+|---|---|---|---|
+| RGB-only | 79.67% | 0.7241 | 60/117 |
+| RGB + MALUNet Mask | 80.17% | 0.7153 | 49/117 |
+
+**Conclusion:** Mask-guided fusion did not improve Macro-F1 (72.41% → 71.53%) and reduced melanoma recall. Simple channel concatenation does not effectively leverage weak boundary information. This negative result is documented for future research on more refined boundary-aware fusion mechanisms.
 
 ## 11. Run the Application
 
@@ -399,10 +424,10 @@ The endpoint returns the predicted class, class scores, model name, number of cl
 
 Available API endpoints:
 
-- `GET /api/health` — status of all loaded models
-- `POST /api/predict` — classify an uploaded image (with `model_name` parameter)
-- `GET /api/metrics` — real evaluation results from completed experiments
-- `POST /api/segment` — MALUNet lesion segmentation (pending teammate integration)
+- `GET /api/health` — status of all loaded models (classification + segmentation)
+- `POST /api/predict` — classify an uploaded image (with `model_name`: `isic2018` or `isic2017`)
+- `POST /api/segment` — MALUNet lesion segmentation (binary mask + red overlay)
+- `GET /api/metrics` — real evaluation results for all three pipeline stages
 
 The current API accepts image uploads up to 10 MB.
 
@@ -425,19 +450,27 @@ Do not commit large datasets, private files, or model weights accidentally.
 
 ## 13. Current Limitations and Future Work
 
-The current implementation is a classification prototype, not a complete weak-boundary-guided lesion detection system.
+### Completed
 
-The following work remains:
+1. ✅ Lesion segmentation baseline (MALUNet, Dice 88.06% on ISIC 2018).
+2. ✅ Classification baseline on two datasets (ISIC 2018 7-class, ISIC 2017 3-class).
+3. ✅ Segmentation-guided fusion experiment (MB-DCNN, RGB vs RGB+Mask).
+4. ✅ Web application with image upload, model selection, and evaluation display.
+5. ✅ Real experiment results integrated into the Evaluation page.
 
-1. Establish and evaluate a lesion segmentation baseline.
-2. Investigate weak-boundary information and segmentation quality.
-3. Integrate segmentation inference into the backend.
-4. Explore whether segmentation outputs or features can improve classification.
-5. Evaluate the integrated system using suitable segmentation and classification metrics.
-6. Improve error handling, interface usability, and reproducibility.
-7. Document experiments and compare the proposed approach with appropriate baselines.
+### Limitations
 
-Any future segmentation or fusion results should be reported only after the corresponding implementation and evaluation have been completed.
+1. **Basic CNN is simple:** Classification Macro-F1 ~0.45, limited by the lightweight 4-layer architecture on CPU.
+2. **Mask-guided fusion did not help:** Simple channel concatenation of MALUNet mask did not improve classification (negative result).
+3. **MEL detection is weak:** ISIC 2017 MEL AUC 0.4935 (near random), indicating melanoma is difficult for the basic CNN.
+4. **SAM2UNet pruning/distillation not implemented:** Task brief mentioned exploring SAM2UNet, but GPU resources were unavailable. MALUNet serves as the lightweight baseline instead.
+
+### Future Work
+
+1. Explore more refined boundary-aware fusion (attention weighting, boundary-specific loss).
+2. Implement SAM2UNet pruning/distillation when GPU resources become available.
+3. Improve melanoma detection with class-balanced loss or focal loss.
+4. Expand the web interface with real-time segmentation visualization.
 
 ## 14. Medical Disclaimer
 
