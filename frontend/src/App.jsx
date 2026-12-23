@@ -501,7 +501,7 @@ function Overview({ onStart, onNavigate }) {
           number="02"
           icon="◈"
           title="Feature Classification"
-          description="Uses the connected 7-class (ISIC 2018) and 3-class (ISIC 2017) models to output real prediction scores."
+          description="Uses the connected 3-class (ISIC 2017) and 7-class (ISIC 2018) models to output real prediction scores."
           status="Classification model connected"
           onClick={() => onNavigate('classification')}
         />
@@ -530,7 +530,7 @@ function Overview({ onStart, onNavigate }) {
         <div>
           <strong>Current System Progress</strong>
           <p>
-            Both the 7-class (ISIC 2018) and 3-class (ISIC 2017) classification models, along with MALUNet segmentation, are now callable from the frontend. Real experiment results for all three steps (segmentation, classification, fusion) are displayed on the Evaluation page.
+            Both the 3-class (ISIC 2017) and 7-class (ISIC 2018) classification models, along with MALUNet segmentation, are now callable from the frontend. Real experiment results for all three steps (segmentation, classification, fusion) are displayed on the Evaluation page.
           </p>
         </div>
       </section>
@@ -588,7 +588,7 @@ function Analysis({
       <PageHeading
         eyebrow="IMAGE WORKSPACE / 02"
         title="Lesion Image Analysis"
-        description="Upload a dermoscopic image and run the selected classification model (7-class ISIC 2018 or 3-class ISIC 2017) and MALUNet segmentation model."
+        description="Upload a dermoscopic image and run the selected classification model (3-class ISIC 2017 or 7-class ISIC 2018) and MALUNet segmentation model."
       />
 
       <section className="analysis-layout">
@@ -1006,7 +1006,7 @@ function Classification({ analysisResult, onStart }) {
       <PageHeading
         eyebrow="CLASSIFICATION / 03"
         title="Classification & Fusion Results"
-        description="View the connected 7-class (ISIC 2018) and 3-class (ISIC 2017) classification model output and the segmentation-guided classification fusion results."
+        description="View the connected 3-class (ISIC 2017) and 7-class (ISIC 2018) classification model output and the segmentation-guided classification fusion results."
         action={
           <button className="button button-primary" onClick={onStart}>
             New Analysis <span>↗</span>
@@ -1055,7 +1055,7 @@ function Classification({ analysisResult, onStart }) {
           <span className="panel-kicker">CLASSIFICATION OUTPUT</span>
           <h2>No Predictions Yet</h2>
           <p>
-            Both the 7-class (ISIC 2018) and 3-class (ISIC 2017) model backends are connected. Upload an image on the Lesion Analysis page, select a model, and run inference; real class scores will appear here once it succeeds.
+            Both the 3-class (ISIC 2017) and 7-class (ISIC 2018) model backends are connected. Upload an image on the Lesion Analysis page, select a model, and run inference; real class scores will appear here once it succeeds.
           </p>
 
           <button className="button button-primary" onClick={onStart}>
@@ -1063,7 +1063,7 @@ function Classification({ analysisResult, onStart }) {
           </button>
 
           <div className="planned-list">
-            <div><span>01</span>7-class / 3-class prediction and model scores</div>
+            <div><span>01</span>3-class / 7-class prediction and model scores</div>
             <div><span>02</span>Segmentation-guided fusion comparison</div>
             <div><span>03</span>Real experiment metrics on Evaluation page</div>
           </div>
@@ -1134,22 +1134,22 @@ function Evaluation() {
         <>
           <div className="metric-grid">
             <div className="metric-card">
-              <span className="metric-label">ISIC 2018 Macro-F1</span>
-              <strong>{cls2018 ? cls2018.test_macro_f1.toFixed(4) : '—'}</strong>
-              <span className="metric-description">7-class test set</span>
-              <span className="metric-pending">epoch {cls2018?.best_epoch ?? '—'}</span>
-            </div>
-            <div className="metric-card">
-              <span className="metric-label">ISIC 2018 Accuracy</span>
-              <strong>{cls2018 ? (cls2018.test_accuracy * 100).toFixed(2) + '%' : '—'}</strong>
-              <span className="metric-description">7-class test set</span>
-              <span className="metric-pending">Basic CNN</span>
-            </div>
-            <div className="metric-card">
               <span className="metric-label">ISIC 2017 Macro-F1</span>
               <strong>{cls2017 ? cls2017.test_macro_f1.toFixed(4) : '—'}</strong>
               <span className="metric-description">3-class test set</span>
               <span className="metric-pending">epoch {cls2017?.best_epoch ?? '—'}</span>
+            </div>
+            <div className="metric-card">
+              <span className="metric-label">ISIC 2017 Accuracy</span>
+              <strong>{cls2017 ? (cls2017.test_accuracy * 100).toFixed(2) + '%' : '—'}</strong>
+              <span className="metric-description">3-class test set</span>
+              <span className="metric-pending">Basic CNN</span>
+            </div>
+            <div className="metric-card">
+              <span className="metric-label">ISIC 2018 Macro-F1</span>
+              <strong>{cls2018 ? cls2018.test_macro_f1.toFixed(4) : '—'}</strong>
+              <span className="metric-description">7-class test set</span>
+              <span className="metric-pending">epoch {cls2018?.best_epoch ?? '—'}</span>
             </div>
             <div className="metric-card">
               <span className="metric-label">ISIC 2017 Accuracy</span>
