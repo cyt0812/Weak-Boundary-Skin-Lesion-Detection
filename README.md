@@ -326,10 +326,10 @@ For fair evaluation, do not use test-set results to select model checkpoints or 
 
 The following test-set results were obtained on CPU-trained Basic CNN baselines:
 
-| Dataset | Classes | Test Accuracy | Test Macro-F1 | Val Macro-F1 | Best Epoch |
-|---|---|---|---|---|---|
-| ISIC 2018 | 7 | 61.88% | 0.4514 | 0.4050 | 24 |
-| ISIC 2017 | 3 | 53.33% | 0.4531 | 0.6292 | 10 |
+| Dataset | Classes | Test Accuracy | Test Macro-F1 | Test Macro-AUC | Val Macro-F1 | Best Epoch |
+|---|---|---|---|---|---|---|
+| ISIC 2018 | 7 | 61.88% | 0.4514 | 0.8888 | 0.4050 | 24 |
+| ISIC 2017 | 3 | 53.33% | 0.4531 | 0.6597 | 0.6292 | 10 |
 
 Data augmentation was tested on ISIC 2018 (hflip/vflip/rotate/color jitter), but showed no net improvement (Macro-F1 0.4485 vs 0.4514 baseline, Accuracy 56.22% vs 61.88%). The non-augmented baseline was retained as the final model.
 
