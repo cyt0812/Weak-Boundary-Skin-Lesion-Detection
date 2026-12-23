@@ -25,7 +25,7 @@ function App() {
   const [segmentationResult, setSegmentationResult] = useState(null)
   const [segmenting, setSegmenting] = useState(false)
 
-  const [modelChoice, setModelChoice] = useState('isic2018')
+  const [modelChoice, setModelChoice] = useState('isic2017')
 
   const fileInputRef = useRef(null)
 
@@ -774,8 +774,8 @@ function Analysis({
                 background: '#fff',
               }}
             >
-              <option value="isic2018">ISIC 2018 — 7-class (MEL/NV/BCC/AKIEC/BKL/DF/VASC)</option>
               <option value="isic2017">ISIC 2017 — 3-class (MEL/NV/BKL)</option>
+              <option value="isic2018">ISIC 2018 — 7-class (MEL/NV/BCC/AKIEC/BKL/DF/VASC)</option>
             </select>
           </div>
 

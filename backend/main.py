@@ -235,6 +235,20 @@ def metrics():
     return {
         "classification": [
             {
+                "dataset": "ISIC 2017 (3-class)",
+                "model": "Basic CNN (4-layer ConvBlock)",
+                "test_accuracy": 0.5333,
+                "test_macro_f1": 0.4531,
+                "val_macro_f1": 0.6292,
+                "best_epoch": 10,
+                "augment": False,
+                "per_class_f1": {
+                    "MEL": 0.263,
+                    "NV": 0.667,
+                    "BKL": 0.429,
+                },
+            },
+            {
                 "dataset": "ISIC 2018 (7-class)",
                 "model": "Basic CNN (4-layer ConvBlock)",
                 "test_accuracy": 0.6188,
@@ -250,20 +264,6 @@ def metrics():
                     "BKL": 0.378,
                     "DF": 0.191,
                     "VASC": 0.702,
-                },
-            },
-            {
-                "dataset": "ISIC 2017 (3-class)",
-                "model": "Basic CNN (4-layer ConvBlock)",
-                "test_accuracy": 0.5333,
-                "test_macro_f1": 0.4531,
-                "val_macro_f1": 0.6292,
-                "best_epoch": 10,
-                "augment": False,
-                "per_class_f1": {
-                    "MEL": 0.263,
-                    "NV": 0.667,
-                    "BKL": 0.429,
                 },
             },
         ],
