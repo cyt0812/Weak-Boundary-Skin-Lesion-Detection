@@ -1146,16 +1146,28 @@ function Evaluation() {
               <span className="metric-pending">Basic CNN</span>
             </div>
             <div className="metric-card">
+              <span className="metric-label">ISIC 2017 Macro-AUC</span>
+              <strong>{cls2017?.test_macro_auc ? cls2017.test_macro_auc.toFixed(4) : '—'}</strong>
+              <span className="metric-description">3-class test set</span>
+              <span className="metric-pending">ROC-AUC OvR</span>
+            </div>
+            <div className="metric-card">
               <span className="metric-label">ISIC 2018 Macro-F1</span>
               <strong>{cls2018 ? cls2018.test_macro_f1.toFixed(4) : '—'}</strong>
               <span className="metric-description">7-class test set</span>
               <span className="metric-pending">epoch {cls2018?.best_epoch ?? '—'}</span>
             </div>
             <div className="metric-card">
-              <span className="metric-label">ISIC 2017 Accuracy</span>
-              <strong>{cls2017 ? (cls2017.test_accuracy * 100).toFixed(2) + '%' : '—'}</strong>
-              <span className="metric-description">3-class test set</span>
+              <span className="metric-label">ISIC 2018 Accuracy</span>
+              <strong>{cls2018 ? (cls2018.test_accuracy * 100).toFixed(2) + '%' : '—'}</strong>
+              <span className="metric-description">7-class test set</span>
               <span className="metric-pending">Basic CNN</span>
+            </div>
+            <div className="metric-card">
+              <span className="metric-label">ISIC 2018 Macro-AUC</span>
+              <strong>{cls2018?.test_macro_auc ? cls2018.test_macro_auc.toFixed(4) : '—'}</strong>
+              <span className="metric-description">7-class test set</span>
+              <span className="metric-pending">ROC-AUC OvR</span>
             </div>
           </div>
 
@@ -1255,6 +1267,35 @@ function Evaluation() {
                   </div>
                 ))}
               </div>
+
+              {exp.per_class_auc && (
+                <>
+                  <span className="panel-kicker" style={{ marginBottom: 8, display: 'block', marginTop: 16 }}>
+                    Per-class AUC
+                  </span>
+                  <div className="score-list">
+                    {Object.entries(exp.per_class_auc).map(([cls, auc]) => (
+                      <div className="score-row" key={cls}>
+                        <span className="score-code">{cls}</span>
+                        <div
+                          className="score-track"
+                          role="progressbar"
+                          aria-label={`${cls} AUC score`}
+                          aria-valuemin={0}
+                          aria-valuemax={1}
+                          aria-valuenow={auc}
+                        >
+                          <div
+                            className="score-fill score-fill-warn"
+                            style={{ width: `${Math.min(100, Math.max(0, auc * 100))}%` }}
+                          />
+                        </div>
+                        <span className="score-value">{auc.toFixed(3)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
 
               <p className="evaluation-note" style={{ marginTop: 12 }}>
                 Model: {exp.model} · Augment: {exp.augment ? 'Yes' : 'No'}

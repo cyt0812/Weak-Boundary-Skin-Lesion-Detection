@@ -1491,6 +1491,10 @@ button:disabled {
   background: #35694b;
 }
 
+.score-fill-warn {
+  background: #b8860b;
+}
+
 .score-value {
   text-align: right;
   color: #33463a;
