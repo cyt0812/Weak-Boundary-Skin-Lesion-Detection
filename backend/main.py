@@ -6,26 +6,36 @@ from pathlib import Path
 import numpy as np
 import torch
 from PIL import Image, UnidentifiedImageError
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.classification_model import SkinLesionClassifier
+from src.malunet_inference import load_malunet, segment_image
 
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
-MODEL_PATH = (
-    PROJECT_ROOT
-    / "outputs"
-    / "classification"
-    / "classification_rgb_best_macro_f1.pth"
-)
+
+MODEL_PATHS = {
+    "isic2018": (
+        PROJECT_ROOT / "outputs" / "classification"
+        / "classification_rgb_best_macro_f1.pth"
+    ),
+    "isic2017": (
+        PROJECT_ROOT / "outputs" / "classification"
+        / "isic2017_best.pth"
+    ),
+}
 
 DEVICE = torch.device("cpu")
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 
 app = FastAPI(
-    title="Skin Lesion Classification API",
-    description="Research prototype for seven-class image classification.",
-    version="0.1.0",
+    title="Skin Lesion Detection API",
+    description=(
+        "Research prototype for multi-class skin lesion "
+        "classification and MALUNet lesion segmentation."
+    ),
+    version="0.3.0",
 )
 
 # Allow the local Vite development server to call this API.
@@ -40,54 +50,119 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-model = None
-class_names = None
-input_size = None
-checkpoint_epoch = None
+# Classification model state: dict keyed by model name
+models = {}
+model_info = {}
+
+# Segmentation model state
+segmentation_model = None
+segmentation_load_error = None
+
+
+def _load_one_model(name: str, path: Path):
+    """Load a single checkpoint into models[name]."""
+    global models, model_info
+
+    if not path.is_file():
+        raise RuntimeError(f"Checkpoint not found for {name}: {path}")
+
+    checkpoint = torch.load(path, map_location=DEVICE, weights_only=True)
+
+    m = SkinLesionClassifier(num_classes=int(checkpoint["num_classes"]))
+    m.load_state_dict(checkpoint["model_state_dict"])
+    m.to(DEVICE)
+    m.eval()
+
+    models[name] = m
+    model_info[name] = {
+        "class_names": checkpoint["class_names"],
+        "input_size": tuple(checkpoint["input_size"]),
+        "epoch": int(checkpoint["epoch"]),
+        "num_classes": int(checkpoint["num_classes"]),
+    }
 
 
 @app.on_event("startup")
-def load_classification_model():
-    global model, class_names, input_size, checkpoint_epoch
+def load_all_models():
+    """Load both classification models at startup."""
+    _load_one_model("isic2018", MODEL_PATHS["isic2018"])
+    _load_one_model("isic2017", MODEL_PATHS["isic2017"])
 
-    if not MODEL_PATH.is_file():
-        raise RuntimeError(f"Model checkpoint not found: {MODEL_PATH}")
 
-    checkpoint = torch.load(
-        MODEL_PATH,
-        map_location=DEVICE,
-        weights_only=True,
-    )
+def get_segmentation_model():
+    """Load MALUNet once and reuse it for subsequent requests."""
+    global segmentation_model, segmentation_load_error
 
-    class_names = checkpoint["class_names"]
-    input_size = tuple(checkpoint["input_size"])
-    checkpoint_epoch = int(checkpoint["epoch"])
+    if segmentation_model is not None:
+        return segmentation_model
 
-    model = SkinLesionClassifier(
-        num_classes=int(checkpoint["num_classes"])
-    )
-    model.load_state_dict(checkpoint["model_state_dict"])
-    model.to(DEVICE)
-    model.eval()
+    # Avoid repeatedly trying to load a checkpoint that already failed.
+    if segmentation_load_error is not None:
+        raise HTTPException(
+            status_code=503,
+            detail=f"MALUNet is unavailable: {segmentation_load_error}",
+        )
+
+    try:
+        segmentation_model = load_malunet()
+        return segmentation_model
+    except Exception as exc:
+        segmentation_load_error = str(exc)
+        raise HTTPException(
+            status_code=503,
+            detail=f"Failed to load MALUNet: {exc}",
+        ) from exc
+
+
+def read_uploaded_image(content: bytes) -> Image.Image:
+    """Decode an uploaded image and return an independent RGB image."""
+    try:
+        with Image.open(io.BytesIO(content)) as img:
+            img.load()
+            return img.convert("RGB")
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="The uploaded file is not a valid supported image.",
+        ) from exc
 
 
 @app.get("/api/health")
 def health():
+    """Report the current status of all models."""
     return {
         "status": "ok",
-        "model_loaded": model is not None,
-        "model_epoch": checkpoint_epoch,
-        "classes": class_names,
+        "classification_models_loaded": list(models.keys()),
+        "classification_models": {
+            name: {
+                "num_classes": info["num_classes"],
+                "classes": info["class_names"],
+                "epoch": info["epoch"],
+            }
+            for name, info in model_info.items()
+        },
+        "segmentation_model_loaded": segmentation_model is not None,
+        "segmentation_load_error": segmentation_load_error,
     }
 
 
 @app.post("/api/predict")
-async def predict(file: UploadFile = File(...)):
-    if model is None:
+async def predict(
+    file: UploadFile = File(...),
+    model_name: str = Form("isic2018"),
+):
+    """Predict skin lesion class using the selected model."""
+    if model_name not in models:
         raise HTTPException(
-            status_code=503,
-            detail="Classification model is not loaded.",
+            status_code=400,
+            detail=f"Unknown model '{model_name}'. Available: {list(models.keys())}",
         )
+
+    active_model = models[model_name]
+    info = model_info[model_name]
+    active_classes = info["class_names"]
+    active_input_size = info["input_size"]
+    active_epoch = info["epoch"]
 
     if not file.content_type or not file.content_type.startswith("image/"):
         raise HTTPException(
@@ -95,35 +170,27 @@ async def predict(file: UploadFile = File(...)):
             detail="Please upload an image file.",
         )
 
-    # Limit uploads to 10 MB.
-    max_bytes = 10 * 1024 * 1024
-    content = await file.read(max_bytes + 1)
+    content = await file.read(MAX_UPLOAD_BYTES + 1)
 
-    if len(content) > max_bytes:
+    if len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(
             status_code=413,
             detail="Image is too large. Maximum size is 10 MB.",
         )
 
-    try:
-        with Image.open(io.BytesIO(content)) as img:
-            image = img.convert("RGB")
-            image = image.resize(
-                (input_size[1], input_size[0]),
-                Image.Resampling.BILINEAR,
-            )
-            array = np.asarray(image, dtype=np.float32) / 255.0
-    except (UnidentifiedImageError, OSError, ValueError):
-        raise HTTPException(
-            status_code=400,
-            detail="The uploaded file is not a valid supported image.",
-        )
+    image = read_uploaded_image(content)
+
+    image = image.resize(
+        (active_input_size[1], active_input_size[0]),
+        Image.Resampling.BILINEAR,
+    )
+    array = np.asarray(image, dtype=np.float32) / 255.0
 
     tensor = torch.from_numpy(array)
     tensor = tensor.permute(2, 0, 1).contiguous().unsqueeze(0)
 
     with torch.no_grad():
-        logits = model(tensor.to(DEVICE))
+        logits = active_model(tensor.to(DEVICE))
         probabilities = torch.softmax(logits, dim=1)[0]
 
     predicted_index = int(torch.argmax(probabilities).item())
@@ -132,14 +199,19 @@ async def predict(file: UploadFile = File(...)):
         {
             "code": name,
             "score": round(float(probabilities[i].item()), 6),
-            "percentage": round(float(probabilities[i].item()) * 100, 2),
+            "percentage": round(
+                float(probabilities[i].item()) * 100, 2
+            ),
         }
-        for i, name in enumerate(class_names)
+        for i, name in enumerate(active_classes)
     ]
 
     return {
-        "filename": os.path.basename(file.filename or "uploaded_image"),
-        "predicted_class": class_names[predicted_index],
+        "filename": os.path.basename(
+            file.filename or "uploaded_image"
+        ),
+        "model_name": model_name,
+        "predicted_class": active_classes[predicted_index],
         "model_score": round(
             float(probabilities[predicted_index].item()), 6
         ),
@@ -147,10 +219,97 @@ async def predict(file: UploadFile = File(...)):
             float(probabilities[predicted_index].item()) * 100, 2
         ),
         "scores": scores,
-        "model_epoch": checkpoint_epoch,
-        "input_size": list(input_size),
+        "model_epoch": active_epoch,
+        "num_classes": info["num_classes"],
+        "input_size": list(active_input_size),
         "notice": (
             "Research prototype only. Not a medical diagnostic tool. "
             "Model scores are not calibrated clinical probabilities."
+        ),
+    }
+
+
+@app.get("/api/metrics")
+def metrics():
+    """Return real evaluation results from completed experiments."""
+    return {
+        "classification": [
+            {
+                "dataset": "ISIC 2018 (7-class)",
+                "model": "Basic CNN (4-layer ConvBlock)",
+                "test_accuracy": 0.6188,
+                "test_macro_f1": 0.4514,
+                "val_macro_f1": 0.4050,
+                "best_epoch": 24,
+                "augment": False,
+                "per_class_f1": {
+                    "MEL": 0.373,
+                    "NV": 0.713,
+                    "BCC": 0.453,
+                    "AKIEC": 0.331,
+                    "BKL": 0.378,
+                    "DF": 0.191,
+                    "VASC": 0.702,
+                },
+            },
+            {
+                "dataset": "ISIC 2017 (3-class)",
+                "model": "Basic CNN (4-layer ConvBlock)",
+                "test_accuracy": 0.5333,
+                "test_macro_f1": 0.4531,
+                "val_macro_f1": 0.6292,
+                "best_epoch": 10,
+                "augment": False,
+                "per_class_f1": {
+                    "MEL": 0.263,
+                    "NV": 0.667,
+                    "BKL": 0.429,
+                },
+            },
+        ],
+        "segmentation": {
+            "status": "pending",
+            "note": "MALUNet segmentation metrics are owned by teammate Xintong Wu.",
+        },
+    }
+
+
+@app.post("/api/segment")
+async def segment(file: UploadFile = File(...)):
+    """Generate a binary lesion mask and a red overlay using MALUNet."""
+    if not file.content_type or not file.content_type.startswith("image/"):
+        raise HTTPException(
+            status_code=400,
+            detail="Please upload an image file.",
+        )
+
+    content = await file.read(MAX_UPLOAD_BYTES + 1)
+
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail="Image is too large. Maximum size is 10 MB.",
+        )
+
+    image = read_uploaded_image(content)
+    active_model = get_segmentation_model()
+
+    try:
+        result = segment_image(active_model, image)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Segmentation failed: {exc}",
+        ) from exc
+
+    return {
+        "filename": os.path.basename(
+            file.filename or "uploaded_image"
+        ),
+        "message": "Segmentation completed.",
+        **result,
+        "notice": (
+            "Research prototype only. The predicted mask may be inaccurate "
+            "and must not be used as a medical diagnosis."
         ),
     }

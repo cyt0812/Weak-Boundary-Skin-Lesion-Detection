@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import './App.css'
 
 const API_URL = 'http://127.0.0.1:8000/api/predict'
@@ -24,6 +24,8 @@ function App() {
 
   const [segmentationResult, setSegmentationResult] = useState(null)
   const [segmenting, setSegmenting] = useState(false)
+
+  const [modelChoice, setModelChoice] = useState('isic2018')
 
   const fileInputRef = useRef(null)
 
@@ -73,11 +75,12 @@ function App() {
 
     setAnalyzing(true)
     setAnalysisResult(null)
-    setMessage('Sending the image to the classification model, please wait...')
+    setMessage(`Sending the image to ${modelChoice === 'isic2017' ? 'ISIC 2017 (3-class)' : 'ISIC 2018 (7-class)'} model, please wait...`)
 
     try {
       const formData = new FormData()
       formData.append('file', selectedFile)
+      formData.append('model_name', modelChoice)
 
       const response = await fetch(API_URL, {
         method: 'POST',
@@ -103,7 +106,7 @@ function App() {
       if (
         !data.predicted_class ||
         !Array.isArray(data.scores) ||
-        data.scores.length !== 7
+        data.scores.length < 3
       ) {
         throw new Error('The backend response format is not as expected.')
       }
@@ -333,6 +336,8 @@ function App() {
               segmentationResult={segmentationResult}
               message={message}
               onClear={handleClear}
+              modelChoice={modelChoice}
+              onModelChoiceChange={setModelChoice}
             />
           )}
 
@@ -575,13 +580,15 @@ function Analysis({
   segmentationResult,
   message,
   onClear,
+  modelChoice,
+  onModelChoiceChange,
 }) {
   return (
     <>
       <PageHeading
         eyebrow="IMAGE WORKSPACE / 02"
         title="Lesion Image Analysis"
-        description="Upload a dermoscopic image and run the 7-class model and MALUNet segmentation model separately."
+        description="Upload a dermoscopic image and run the selected classification model (7-class ISIC 2018 or 3-class ISIC 2017) and MALUNet segmentation model."
       />
 
       <section className="analysis-layout">
@@ -737,7 +744,7 @@ function Analysis({
             <div className="result-placeholders">
               <div>
                 <span>01</span>
-                <strong>7-Class Result</strong>
+                <strong>{modelChoice === 'isic2017' ? '3-Class Result' : '7-Class Result'}</strong>
                 <small>
                   {analyzing ? 'Running inference...' : 'Awaiting model inference'}
                 </small>
@@ -752,13 +759,35 @@ function Analysis({
             </div>
           )}
 
+          <div className="model-selector" style={{ marginBottom: 12 }}>
+            <label htmlFor="model-select">Classification Model:</label>
+            <select
+              id="model-select"
+              value={modelChoice}
+              onChange={(e) => onModelChoiceChange(e.target.value)}
+              disabled={analyzing || segmenting}
+              style={{
+                marginLeft: 8,
+                padding: '6px 10px',
+                borderRadius: 6,
+                border: '1px solid #ccc',
+                background: '#fff',
+              }}
+            >
+              <option value="isic2018">ISIC 2018 — 7-class (MEL/NV/BCC/AKIEC/BKL/DF/VASC)</option>
+              <option value="isic2017">ISIC 2017 — 3-class (MEL/NV/BKL)</option>
+            </select>
+          </div>
+
           <button
             type="button"
             className="button button-primary analyze-button"
             onClick={onAnalyze}
             disabled={analyzing || segmenting || !file}
           >
-            {analyzing ? 'Analyzing...' : 'Run Classification Model'}
+            {analyzing
+              ? 'Analyzing...'
+              : `Run ${modelChoice === 'isic2017' ? '3-Class' : '7-Class'} Classification Model`}
             <span>{analyzing ? '…' : '→'}</span>
           </button>
 
@@ -809,7 +838,7 @@ function Analysis({
         <div className={`workflow-step ${analysisResult ? 'active' : ''}`}>
           <span>02</span>
           <div>
-            <strong>7-Class Inference</strong>
+            <strong>{modelChoice === 'isic2017' ? '3-Class' : '7-Class'} Inference</strong>
             <small>{analysisResult ? 'Complete' : 'Can run independently'}</small>
           </div>
         </div>
@@ -838,10 +867,10 @@ function ClassificationResult({ result }) {
       <div className="panel-heading">
         <div>
           <span className="panel-kicker">REAL MODEL RESPONSE</span>
-          <h2>7-Class Model Output</h2>
+          <h2>{result.num_classes === 3 ? '3-Class' : '7-Class'} Model Output</h2>
         </div>
         <span className="step-label">
-          EPOCH {result.model_epoch}
+          {result.model_name === 'isic2017' ? 'ISIC 2017' : 'ISIC 2018'} · EPOCH {result.model_epoch}
         </span>
       </div>
 
@@ -1055,51 +1084,161 @@ function Classification({ analysisResult, onStart }) {
 }
 
 function Evaluation() {
+  const [metrics, setMetrics] = useState(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    fetch('http://127.0.0.1:8000/api/metrics')
+      .then((r) => r.json())
+      .then((data) => {
+        setMetrics(data)
+        setLoading(false)
+      })
+      .catch((err) => {
+        setError(err.message)
+        setLoading(false)
+      })
+  }, [])
+
+  const cls2018 = metrics?.classification?.find(
+    (c) => c.dataset.includes('2018'),
+  )
+  const cls2017 = metrics?.classification?.find(
+    (c) => c.dataset.includes('2017'),
+  )
+
   return (
     <>
       <PageHeading
         eyebrow="EXPERIMENTS / 04"
         title="Model Evaluation"
-        description="View actual evaluation results for segmentation, classification, and fusion experiments in one place."
+        description="View actual evaluation results for classification and segmentation experiments."
       />
 
-      <div className="metric-grid">
-        {[
-          ['Dice', 'Segmentation overlap'],
-          ['IoU', 'Intersection over Union'],
-          ['Macro-F1', 'Macro-averaged F1 for classification'],
-          ['Accuracy', 'Classification accuracy'],
-        ].map(([name, description]) => (
-          <div className="metric-card" key={name}>
-            <span className="metric-label">{name}</span>
-            <strong>—</strong>
-            <span className="metric-description">{description}</span>
-            <span className="metric-pending">Evaluation data not loaded yet</span>
-          </div>
-        ))}
-      </div>
-
-      <section className="panel evaluation-panel">
-        <div className="panel-heading">
-          <div>
-            <span className="panel-kicker">EXPERIMENT RECORDS</span>
-            <h2>Experiment Records</h2>
-          </div>
-          <span className="pending-pill">No Data Source</span>
+      {loading && (
+        <div className="inline-message" role="status">
+          <span>i</span>
+          <p>Loading evaluation results from backend...</p>
         </div>
+      )}
 
-        <div className="empty-table">
-          <span className="empty-result-icon">▥</span>
-          <strong>No Experiment Data Connected</strong>
-          <p>
-            Once real evaluation files are connected, experiment names, dataset splits, model versions, and metrics will be shown here.
-          </p>
+      {error && (
+        <div className="inline-message" role="status" style={{ borderColor: '#e74c3c' }}>
+          <span>!</span>
+          <p>Unable to load metrics: {error}. Make sure the backend on port 8000 is running.</p>
         </div>
-      </section>
+      )}
 
-      <p className="evaluation-note">
-        Metrics are temporarily shown as "—"; no fabricated values are used. Data will be connected from real evaluation script outputs later.
-      </p>
+      {metrics && (
+        <>
+          <div className="metric-grid">
+            <div className="metric-card">
+              <span className="metric-label">ISIC 2018 Macro-F1</span>
+              <strong>{cls2018 ? cls2018.test_macro_f1.toFixed(4) : '—'}</strong>
+              <span className="metric-description">7-class test set</span>
+              <span className="metric-pending">epoch {cls2018?.best_epoch ?? '—'}</span>
+            </div>
+            <div className="metric-card">
+              <span className="metric-label">ISIC 2018 Accuracy</span>
+              <strong>{cls2018 ? (cls2018.test_accuracy * 100).toFixed(2) + '%' : '—'}</strong>
+              <span className="metric-description">7-class test set</span>
+              <span className="metric-pending">Basic CNN</span>
+            </div>
+            <div className="metric-card">
+              <span className="metric-label">ISIC 2017 Macro-F1</span>
+              <strong>{cls2017 ? cls2017.test_macro_f1.toFixed(4) : '—'}</strong>
+              <span className="metric-description">3-class test set</span>
+              <span className="metric-pending">epoch {cls2017?.best_epoch ?? '—'}</span>
+            </div>
+            <div className="metric-card">
+              <span className="metric-label">ISIC 2017 Accuracy</span>
+              <strong>{cls2017 ? (cls2017.test_accuracy * 100).toFixed(2) + '%' : '—'}</strong>
+              <span className="metric-description">3-class test set</span>
+              <span className="metric-pending">Basic CNN</span>
+            </div>
+          </div>
+
+          {metrics.classification?.map((exp) => (
+            <section className="panel evaluation-panel" key={exp.dataset}>
+              <div className="panel-heading">
+                <div>
+                  <span className="panel-kicker">CLASSIFICATION EXPERIMENT</span>
+                  <h2>{exp.dataset}</h2>
+                </div>
+                <span className="pending-pill connected">
+                  Epoch {exp.best_epoch}
+                </span>
+              </div>
+
+              <div className="classification-highlight" style={{ marginBottom: 16 }}>
+                <div>
+                  <span className="metric-label">Test Accuracy</span>
+                  <strong className="classification-percentage">
+                    {(exp.test_accuracy * 100).toFixed(2)}%
+                  </strong>
+                </div>
+                <div>
+                  <span className="metric-label">Test Macro-F1</span>
+                  <strong className="classification-percentage">
+                    {exp.test_macro_f1.toFixed(4)}
+                  </strong>
+                </div>
+                <div>
+                  <span className="metric-label">Val Macro-F1</span>
+                  <strong className="classification-percentage">
+                    {exp.val_macro_f1.toFixed(4)}
+                  </strong>
+                </div>
+              </div>
+
+              <span className="panel-kicker" style={{ marginBottom: 8, display: 'block' }}>
+                Per-class F1
+              </span>
+              <div className="score-list">
+                {Object.entries(exp.per_class_f1).map(([cls, f1]) => (
+                  <div className="score-row" key={cls}>
+                    <span className="score-code">{cls}</span>
+                    <div
+                      className="score-track"
+                      role="progressbar"
+                      aria-label={`${cls} F1 score`}
+                      aria-valuemin={0}
+                      aria-valuemax={1}
+                      aria-valuenow={f1}
+                    >
+                      <div
+                        className="score-fill score-fill-best"
+                        style={{ width: `${Math.min(100, Math.max(0, f1 * 100))}%` }}
+                      />
+                    </div>
+                    <span className="score-value">{f1.toFixed(3)}</span>
+                  </div>
+                ))}
+              </div>
+
+              <p className="evaluation-note" style={{ marginTop: 12 }}>
+                Model: {exp.model} · Augment: {exp.augment ? 'Yes' : 'No'}
+              </p>
+            </section>
+          ))}
+
+          <section className="panel evaluation-panel">
+            <div className="panel-heading">
+              <div>
+                <span className="panel-kicker">SEGMENTATION EXPERIMENT</span>
+                <h2>MALUNet Segmentation</h2>
+              </div>
+              <span className="pending-pill">Pending</span>
+            </div>
+            <div className="empty-table">
+              <span className="empty-result-icon">▥</span>
+              <strong>Segmentation Metrics Not Available</strong>
+              <p>{metrics.segmentation?.note || 'Awaiting segmentation experiment results.'}</p>
+            </div>
+          </section>
+        </>
+      )}
     </>
   )
 }

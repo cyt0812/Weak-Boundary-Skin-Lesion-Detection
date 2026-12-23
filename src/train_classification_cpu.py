@@ -23,17 +23,19 @@ SPLIT_DIR = os.path.join(DATA_ROOT, "splits")
 LABEL_CSV = os.path.join(SPLIT_DIR, "classification_labels.csv")
 
 OUTPUT_DIR = os.path.join(PROJECT_ROOT, "outputs", "classification")
+# 用新文件名保存增强版模型，保留旧 baseline 做对比
 MODEL_PATH = os.path.join(
-    OUTPUT_DIR, "classification_rgb_best_macro_f1.pth"
+    OUTPUT_DIR, "classification_rgb_aug_best.pth"
 )
 LOG_PATH = os.path.join(
-    OUTPUT_DIR, "classification_training_log.csv"
+    OUTPUT_DIR, "classification_training_log_aug.csv"
 )
 
 SEED = 42
-BATCH_SIZE = 8
-EPOCHS = 20
+BATCH_SIZE = 16
+EPOCHS = 30
 LEARNING_RATE = 1e-3
+EARLY_STOP_PATIENCE = 6  # 连续 6 个 epoch val F1 不提升就停
 
 CLASS_NAMES = ["MEL", "NV", "BCC", "AKIEC", "BKL", "DF", "VASC"]
 NUM_CLASSES = len(CLASS_NAMES)
@@ -52,6 +54,7 @@ def main():
         LABEL_CSV,
         os.path.join(SPLIT_DIR, "train_cls.txt"),
         image_size=(256, 256),
+        augment=True,   # 训练集启用数据增强
     )
 
     val_dataset = SkinLesionClassificationDataset(
@@ -59,6 +62,7 @@ def main():
         LABEL_CSV,
         os.path.join(SPLIT_DIR, "val_cls.txt"),
         image_size=(256, 256),
+        augment=False,  # 验证集不增强
     )
 
     train_loader = DataLoader(
@@ -118,6 +122,7 @@ def main():
     )
 
     best_macro_f1 = -1.0
+    epochs_no_improve = 0  # 早停计数器
 
     # Write a fresh log for this training run.
     with open(LOG_PATH, "w", newline="", encoding="utf-8-sig") as log_file:
@@ -241,6 +246,7 @@ def main():
 
         if val_f1 > best_macro_f1:
             best_macro_f1 = val_f1
+            epochs_no_improve = 0  # 重置计数器
 
             torch.save(
                 {
@@ -256,11 +262,17 @@ def main():
                     "class_weights": class_weights_np.tolist(),
                     "seed": SEED,
                     "uses_segmentation_mask": False,
+                    "augment": True,
                 },
                 MODEL_PATH,
             )
 
             print("  Saved best model:", MODEL_PATH)
+        else:
+            epochs_no_improve += 1
+            if epochs_no_improve >= EARLY_STOP_PATIENCE:
+                print(f"\n早停：连续 {EARLY_STOP_PATIENCE} 个 epoch val F1 未提升，停止训练。")
+                break
 
     print("\nTraining finished.")
     print(f"Best validation Macro-F1: {best_macro_f1:.4f}")
