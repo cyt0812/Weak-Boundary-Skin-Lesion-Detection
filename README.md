@@ -1,10 +1,10 @@
 # Weak Boundary Guided Skin Lesion Detection System
 
-A research project for skin lesion image analysis using deep learning. The current implementation provides a seven-class RGB skin lesion classification baseline, a FastAPI backend, and a React web interface.
+A research project for skin lesion image analysis using deep learning. The current implementation provides an RGB skin lesion classification baseline on two datasets (ISIC 2018 seven-class and ISIC 2017 three-class), a FastAPI backend that can serve either model, and a React web interface with a model selector.
 
 The long-term goal is to investigate weak-boundary-guided skin lesion segmentation and its potential integration with disease classification.
 
-> **Current status:** The web application and seven-class classification pipeline have been tested locally. Weak-boundary-guided segmentation and segmentation-classification fusion are still under development.
+> **Current status:** The web application and both classification pipelines (ISIC 2018 and ISIC 2017) have been trained and evaluated locally. Weak-boundary-guided segmentation and segmentation-classification fusion are still under development.
 
 ## 1. Project Overview
 
@@ -12,26 +12,30 @@ Skin lesion analysis can involve both lesion segmentation and disease classifica
 
 This project is being developed in stages:
 
-- **Classification baseline:** Classifies an RGB skin lesion image into one of seven ISIC 2018 categories.
-- **Backend API:** Uses FastAPI to load the trained classification checkpoint and return prediction results.
-- **Web interface:** Uses React and Vite to upload an image and display the predicted class and class scores.
+- **Classification baseline:** Classifies an RGB skin lesion image into either seven ISIC 2018 categories (MEL/NV/BCC/AKIEC/BKL/DF/VASC) or three ISIC 2017 categories (MEL/NV/BKL).
+- **Backend API:** Uses FastAPI to load both trained classification checkpoints and return prediction results for the selected model.
+- **Web interface:** Uses React and Vite to upload an image, select the classification model, and display the predicted class and class scores.
 - **Future development:** Integrates lesion segmentation, investigates weak-boundary guidance, and evaluates possible segmentation-classification fusion strategies.
 
 The current classification model is an RGB-only CNN. It does not use segmentation masks or segmentation features during inference.
 
 ## 2. Current Features
 
-- Seven-class skin lesion image classification.
+- Seven-class skin lesion image classification (ISIC 2018).
+- Three-class skin lesion image classification (ISIC 2017).
+- Dual-model backend: both models loaded at startup, selectable via `model_name` parameter.
+- Model selector dropdown in the web interface (7-class vs 3-class).
+- Data augmentation experiment (hflip/vflip/rotate/color jitter) with comparison to baseline.
 - CPU-compatible model inference.
 - Image upload through a React web interface.
-- FastAPI health-check and prediction endpoints.
-- Display of the predicted class and scores for all seven classes.
-- Training and evaluation scripts for the classification baseline.
+- FastAPI health-check, prediction, and metrics endpoints.
+- Display of the predicted class and scores for all active classes.
+- Training and evaluation scripts for both classification baselines.
 - Local storage of datasets, model checkpoints, and training outputs.
 
 ## 3. Classification Categories
 
-The model uses the following class order:
+### ISIC 2018 (7-class)
 
 | Code | Description |
 |---|---|
@@ -44,6 +48,16 @@ The model uses the following class order:
 | VASC | Vascular lesions |
 
 These categories follow the ISIC 2018 Task 3 classification labels.
+
+### ISIC 2017 (3-class)
+
+| Code | Description |
+|---|---|
+| MEL | Melanoma |
+| NV | Melanocytic nevus |
+| BKL | Benign keratosis-like lesions |
+
+These categories follow the ISIC 2017 Task 3 classification labels.
 
 ## 4. Technology Stack
 
@@ -73,17 +87,23 @@ Skin-Lesion-Detection/
 │   ├── classification_model.py
 │   ├── train_classification_cpu.py
 │   ├── evaluate_classification_cpu.py
-│   ├── evaluate_classification_test.py
+│   ├── evaluate_classification_aug.py
 │   ├── generate_classification_labels.py
 │   ├── generate_classification_split.py
 │   ├── predict_classification.py
-│   └── test_classification_batch.py
+│   ├── prepare_isic2017_labels.py
+│   ├── train_isic2017.py
+│   └── evaluate_isic2017.py
 ├── datasets/
-│   └── ISIC2018/
-│       └── classification/
+│   ├── ISIC2018/
+│   │   └── classification/
+│   └── ISIC2017/
+│       ├── images/
+│       └── splits/
 ├── outputs/
 │   └── classification/
-│       └── classification_rgb_best_macro_f1.pth
+│       ├── classification_rgb_best_macro_f1.pth
+│       └── isic2017_best.pth
 ├── requirements.txt
 ├── .gitignore
 └── README.md
@@ -166,7 +186,9 @@ npm ls --depth=0
 
 ## 8. Dataset Preparation
 
-The classification pipeline uses the ISIC 2018 Task 3 dataset.
+The classification pipeline uses two datasets: ISIC 2018 Task 3 (7-class) and ISIC 2017 Task 3 (3-class).
+
+### 8.1 ISIC 2018 (7-class)
 
 Prepare the local dataset using the following layout:
 
@@ -184,8 +206,6 @@ datasets/ISIC2018/classification/
     └── test_cls.txt
 ```
 
-The image directory should contain the corresponding training images, and the ground-truth CSV should contain the classification labels.
-
 If the label table has not been generated, run:
 
 ```bat
@@ -198,11 +218,33 @@ If the split files do not exist, generate them with:
 python src\generate_classification_split.py
 ```
 
-Keep existing split files unchanged when reproducing previous experiments. If the splits are regenerated, document the change when comparing results.
+### 8.2 ISIC 2017 (3-class)
+
+Prepare the local dataset using the following layout:
+
+```text
+datasets/ISIC2017/
+├── images/
+│   ├── ISIC_0000000.jpg
+│   └── ... (2750 images total)
+└── splits/
+    ├── classification_labels.csv
+    ├── train_labeled.csv
+    ├── val_labeled.csv
+    └── test_labeled.csv
+```
+
+If the label table has not been generated from the original ISIC 2017 ground-truth CSVs, run:
+
+```bat
+python src\prepare_isic2017_labels.py
+```
 
 The dataset is not included in this repository. Obtain it from the official dataset source and follow its terms of use.
 
 ## 9. Train the Classification Model
+
+### 9.1 ISIC 2018 (7-class)
 
 Activate the `skin-lesion` environment and run the command from the project root:
 
@@ -214,13 +256,16 @@ The current training configuration includes:
 
 - Input size: 256 × 256 pixels
 - Input channels: 3 (RGB)
-- Batch size: 8
-- Maximum epochs: 20
-- Optimizer: Adam
+- Batch size: 16
+- Maximum epochs: 30
+- Optimizer: AdamW
 - Initial learning rate: 0.001
+- Learning rate schedule: ReduceLROnPlateau
+- Early stopping: patience = 6 epochs on validation Macro-F1
 - Random seed: 42
 - Loss function: weighted cross-entropy
 - Model selection: validation Macro-F1
+- Optional data augmentation: hflip, vflip, rotate ±180°, color jitter (off by default)
 
 The best checkpoint is saved to:
 
@@ -228,11 +273,23 @@ The best checkpoint is saved to:
 outputs/classification/classification_rgb_best_macro_f1.pth
 ```
 
+### 9.2 ISIC 2017 (3-class)
+
+```bat
+python src\train_isic2017.py
+```
+
+The configuration is the same as above, but with 3 output classes (MEL/NV/BKL) and the ISIC 2017 dataset. The best checkpoint is saved to:
+
+```text
+outputs/classification/isic2017_best.pth
+```
+
 Training logs are saved locally in the same output directory.
 
-These are the settings defined in the current training script; they may change as the project evolves.
-
 ## 10. Evaluate the Classification Model
+
+### 10.1 ISIC 2018 (7-class)
 
 Run the evaluation script from the project root:
 
@@ -240,7 +297,17 @@ Run the evaluation script from the project root:
 python src\evaluate_classification_cpu.py
 ```
 
-Review the script output to confirm which split is evaluated and where the metrics are saved.
+To evaluate the augmented model:
+
+```bat
+python src\evaluate_classification_aug.py
+```
+
+### 10.2 ISIC 2017 (3-class)
+
+```bat
+python src\evaluate_isic2017.py
+```
 
 Useful evaluation metrics include:
 
@@ -254,6 +321,17 @@ Useful evaluation metrics include:
 Because the dataset has imbalanced classes, Accuracy should be considered alongside Macro-F1 and per-class results.
 
 For fair evaluation, do not use test-set results to select model checkpoints or tune training parameters.
+
+## 10.3 Experiment Results
+
+The following test-set results were obtained on CPU-trained Basic CNN baselines:
+
+| Dataset | Classes | Test Accuracy | Test Macro-F1 | Val Macro-F1 | Best Epoch |
+|---|---|---|---|---|---|
+| ISIC 2018 | 7 | 61.88% | 0.4514 | 0.4050 | 24 |
+| ISIC 2017 | 3 | 53.33% | 0.4531 | 0.6292 | 10 |
+
+Data augmentation was tested on ISIC 2018 (hflip/vflip/rotate/color jitter), but showed no net improvement (Macro-F1 0.4485 vs 0.4514 baseline, Accuracy 56.22% vs 61.88%). The non-augmented baseline was retained as the final model.
 
 ## 11. Run the Application
 
@@ -315,9 +393,16 @@ Open:
 http://127.0.0.1:8000/docs
 ```
 
-Find the `POST /api/predict` endpoint, select an image file, and execute the request.
+Find the `POST /api/predict` endpoint, select an image file, optionally set `model_name` to `isic2018` (default, 7-class) or `isic2017` (3-class), and execute the request.
 
-The endpoint returns the predicted class, class scores, model epoch, input size, and a research-use notice.
+The endpoint returns the predicted class, class scores, model name, number of classes, model epoch, input size, and a research-use notice.
+
+Available API endpoints:
+
+- `GET /api/health` — status of all loaded models
+- `POST /api/predict` — classify an uploaded image (with `model_name` parameter)
+- `GET /api/metrics` — real evaluation results from completed experiments
+- `POST /api/segment` — MALUNet lesion segmentation (pending teammate integration)
 
 The current API accepts image uploads up to 10 MB.
 
