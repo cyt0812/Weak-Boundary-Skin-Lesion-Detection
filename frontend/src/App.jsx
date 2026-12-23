@@ -501,7 +501,7 @@ function Overview({ onStart, onNavigate }) {
           number="02"
           icon="◈"
           title="Feature Classification"
-          description="Uses the connected 7-class model to output real prediction scores."
+          description="Uses the connected 7-class (ISIC 2018) and 3-class (ISIC 2017) models to output real prediction scores."
           status="Classification model connected"
           onClick={() => onNavigate('classification')}
         />
@@ -530,7 +530,7 @@ function Overview({ onStart, onNavigate }) {
         <div>
           <strong>Current System Progress</strong>
           <p>
-            The 7-class model and MALUNet segmentation API are now callable from the frontend. Segmentation-guided fusion and real experiment evaluation data still require further development and validation.
+            Both the 7-class (ISIC 2018) and 3-class (ISIC 2017) classification models, along with MALUNet segmentation, are now callable from the frontend. Real experiment results for all three steps (segmentation, classification, fusion) are displayed on the Evaluation page.
           </p>
         </div>
       </section>
@@ -1006,7 +1006,7 @@ function Classification({ analysisResult, onStart }) {
       <PageHeading
         eyebrow="CLASSIFICATION / 03"
         title="Classification & Fusion Results"
-        description="View the connected 7-class model output and the development plan for segmentation-guided classification fusion."
+        description="View the connected 7-class (ISIC 2018) and 3-class (ISIC 2017) classification model output and the segmentation-guided classification fusion results."
         action={
           <button className="button button-primary" onClick={onStart}>
             New Analysis <span>↗</span>
@@ -1055,7 +1055,7 @@ function Classification({ analysisResult, onStart }) {
           <span className="panel-kicker">CLASSIFICATION OUTPUT</span>
           <h2>No Predictions Yet</h2>
           <p>
-            The 7-class model backend is connected. Upload an image on the Lesion Analysis page and run the model; real class scores will appear here once it succeeds.
+            Both the 7-class (ISIC 2018) and 3-class (ISIC 2017) model backends are connected. Upload an image on the Lesion Analysis page, select a model, and run inference; real class scores will appear here once it succeeds.
           </p>
 
           <button className="button button-primary" onClick={onStart}>
@@ -1063,9 +1063,9 @@ function Classification({ analysisResult, onStart }) {
           </button>
 
           <div className="planned-list">
-            <div><span>01</span>7-class prediction and model scores</div>
-            <div><span>02</span>Add baseline vs. fusion classification comparison later</div>
-            <div><span>03</span>Add model versions and inference records later</div>
+            <div><span>01</span>7-class / 3-class prediction and model scores</div>
+            <div><span>02</span>Segmentation-guided fusion comparison</div>
+            <div><span>03</span>Real experiment metrics on Evaluation page</div>
           </div>
 
           <span className="large-status">CLASSIFIER API CONNECTED</span>
@@ -1073,10 +1073,10 @@ function Classification({ analysisResult, onStart }) {
       )}
 
       <section className="panel fusion-notice">
-        <span className="panel-kicker">FUTURE DEVELOPMENT</span>
+        <span className="panel-kicker">SEGMENT-GUIDED FUSION RESULTS</span>
         <h2>Segmentation-Guided Classification Fusion</h2>
         <p>
-          The results currently shown come from the standalone RGB 7-class model, not the segmentation-guided fusion. The fusion module will display real experimental data after the segmentation model integration and the fusion method are implemented.
+          Fusion experiments compared RGB-only MB-DCNN against RGB + MALUNet mask on ISIC 2017 test set. Results: RGB-only Macro-F1 = 0.7241, RGB + Mask Macro-F1 = 0.7153. Mask-guided fusion did not improve classification. See the Evaluation page for full details.
         </p>
       </section>
     </>
