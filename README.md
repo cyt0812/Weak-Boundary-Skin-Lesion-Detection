@@ -1,6 +1,6 @@
 # Weak Boundary Guided Skin Lesion Detection System
 
-A research project for skin lesion image analysis using deep learning. The system implements a three-stage pipeline: lesion segmentation (MALUNet), disease classification (Basic CNN on ISIC 2018 7-class and ISIC 2017 3-class), and segmentation-guided fusion classification (MB-DCNN with RGB + mask input).
+A research project for skin lesion image analysis using deep learning. The system implements a three-stage pipeline: lesion segmentation (MALUNet), disease classification (Basic CNN on ISIC 2017 3-class and ISIC 2018 7-class), and segmentation-guided fusion classification (MB-DCNN with RGB + mask input).
 
 The system includes a FastAPI backend serving all models and a React web interface for image upload, inference, and experiment evaluation.
 
@@ -13,7 +13,7 @@ Skin lesion analysis can involve both lesion segmentation and disease classifica
 This project implements a three-stage pipeline:
 
 - **Step 1 — Lesion Segmentation (MALUNet):** Segments the lesion region from a dermoscopic image using MALUNet (Multi-Attention Lightweight UNet). Trained on ISIC 2018 with Dice 88.06%.
-- **Step 2 — Classification Baseline (Basic CNN):** Classifies an RGB skin lesion image into either seven ISIC 2018 categories (MEL/NV/BCC/AKIEC/BKL/DF/VASC) or three ISIC 2017 categories (MEL/NV/BKL).
+- **Step 2 — Classification Baseline (Basic CNN):** Classifies an RGB skin lesion image into either three ISIC 2017 categories (MEL/NV/BKL) or seven ISIC 2018 categories (MEL/NV/BCC/AKIEC/BKL/DF/VASC).
 - **Step 3 — Segmentation-Guided Fusion (MB-DCNN):** Feeds both RGB image and segmentation mask into an MB-DCNN (Xception-based) classifier on ISIC 2017. Experiment compared RGB-only vs RGB+Mask.
 - **Backend API:** FastAPI loads both classification models and the MALUNet segmentation model, serving predictions via REST endpoints.
 - **Web interface:** React + Vite for image upload, model selection, segmentation display, and experiment evaluation.
@@ -35,6 +35,16 @@ This project implements a three-stage pipeline:
 
 ## 3. Classification Categories
 
+### ISIC 2017 (3-class)
+
+| Code | Description |
+|---|---|
+| MEL | Melanoma |
+| NV | Melanocytic nevus |
+| BKL | Benign keratosis-like lesions |
+
+These categories follow the ISIC 2017 Task 3 classification labels.
+
 ### ISIC 2018 (7-class)
 
 | Code | Description |
@@ -48,16 +58,6 @@ This project implements a three-stage pipeline:
 | VASC | Vascular lesions |
 
 These categories follow the ISIC 2018 Task 3 classification labels.
-
-### ISIC 2017 (3-class)
-
-| Code | Description |
-|---|---|
-| MEL | Melanoma |
-| NV | Melanocytic nevus |
-| BKL | Benign keratosis-like lesions |
-
-These categories follow the ISIC 2017 Task 3 classification labels.
 
 ## 4. Technology Stack
 
@@ -190,9 +190,31 @@ npm ls --depth=0
 
 ## 8. Dataset Preparation
 
-The classification pipeline uses two datasets: ISIC 2018 Task 3 (7-class) and ISIC 2017 Task 3 (3-class).
+The classification pipeline uses two datasets: ISIC 2017 Task 3 (3-class) and ISIC 2018 Task 3 (7-class).
 
-### 8.1 ISIC 2018 (7-class)
+### 8.1 ISIC 2017 (3-class)
+
+Prepare the local dataset using the following layout:
+
+```text
+datasets/ISIC2017/
+├── images/
+│   ├── ISIC_0000000.jpg
+│   └── ... (2750 images total)
+└── splits/
+    ├── classification_labels.csv
+    ├── train_labeled.csv
+    ├── val_labeled.csv
+    └── test_labeled.csv
+```
+
+If the label table has not been generated from the original ISIC 2017 ground-truth CSVs, run:
+
+```bat
+python src\prepare_isic2017_labels.py
+```
+
+### 8.2 ISIC 2018 (7-class)
 
 Prepare the local dataset using the following layout:
 
@@ -222,38 +244,16 @@ If the split files do not exist, generate them with:
 python src\generate_classification_split.py
 ```
 
-### 8.2 ISIC 2017 (3-class)
-
-Prepare the local dataset using the following layout:
-
-```text
-datasets/ISIC2017/
-├── images/
-│   ├── ISIC_0000000.jpg
-│   └── ... (2750 images total)
-└── splits/
-    ├── classification_labels.csv
-    ├── train_labeled.csv
-    ├── val_labeled.csv
-    └── test_labeled.csv
-```
-
-If the label table has not been generated from the original ISIC 2017 ground-truth CSVs, run:
-
-```bat
-python src\prepare_isic2017_labels.py
-```
-
 The dataset is not included in this repository. Obtain it from the official dataset source and follow its terms of use.
 
 ## 9. Train the Classification Model
 
-### 9.1 ISIC 2018 (7-class)
+### 9.1 ISIC 2017 (3-class)
 
 Activate the `skin-lesion` environment and run the command from the project root:
 
 ```bat
-python src\train_classification_cpu.py
+python src\train_isic2017.py
 ```
 
 The current training configuration includes:
@@ -269,33 +269,38 @@ The current training configuration includes:
 - Random seed: 42
 - Loss function: weighted cross-entropy
 - Model selection: validation Macro-F1
-- Optional data augmentation: hflip, vflip, rotate ±180°, color jitter (off by default)
 
 The best checkpoint is saved to:
 
 ```text
-outputs/classification/classification_rgb_best_macro_f1.pth
+outputs/classification/isic2017_best.pth
 ```
 
-### 9.2 ISIC 2017 (3-class)
+### 9.2 ISIC 2018 (7-class)
 
 ```bat
-python src\train_isic2017.py
+python src\train_classification_cpu.py
 ```
 
-The configuration is the same as above, but with 3 output classes (MEL/NV/BKL) and the ISIC 2017 dataset. The best checkpoint is saved to:
+The configuration is the same as above, but with 7 output classes (MEL/NV/BCC/AKIEC/BKL/DF/VASC) and the ISIC 2018 dataset. Optional data augmentation (hflip, vflip, rotate ±180°, color jitter) is available via `augment=True`. The best checkpoint is saved to:
 
 ```text
-outputs/classification/isic2017_best.pth
+outputs/classification/classification_rgb_best_macro_f1.pth
 ```
 
 Training logs are saved locally in the same output directory.
 
 ## 10. Evaluate the Classification Model
 
-### 10.1 ISIC 2018 (7-class)
+### 10.1 ISIC 2017 (3-class)
 
 Run the evaluation script from the project root:
+
+```bat
+python src\evaluate_isic2017.py
+```
+
+### 10.2 ISIC 2018 (7-class)
 
 ```bat
 python src\evaluate_classification_cpu.py
@@ -305,12 +310,6 @@ To evaluate the augmented model:
 
 ```bat
 python src\evaluate_classification_aug.py
-```
-
-### 10.2 ISIC 2017 (3-class)
-
-```bat
-python src\evaluate_isic2017.py
 ```
 
 Useful evaluation metrics include:
@@ -344,8 +343,8 @@ ISIC 2017 Validation: Dice 84.24%, IoU 72.76%.
 
 | Dataset | Classes | Test Accuracy | Test Macro-F1 | Test Macro-AUC | Val Macro-F1 | Best Epoch |
 |---|---|---|---|---|---|---|
-| ISIC 2018 | 7 | 61.88% | 0.4514 | 0.8888 | 0.4050 | 24 |
 | ISIC 2017 | 3 | 53.33% | 0.4531 | 0.6597 | 0.6292 | 10 |
+| ISIC 2018 | 7 | 61.88% | 0.4514 | 0.8888 | 0.4050 | 24 |
 
 Data augmentation was tested on ISIC 2018 (hflip/vflip/rotate/color jitter), but showed no net improvement (Macro-F1 0.4485 vs 0.4514 baseline, Accuracy 56.22% vs 61.88%). The non-augmented baseline was retained as the final model.
 
